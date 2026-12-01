@@ -303,7 +303,7 @@ Pass a PAT or GitHub App token, not `secrets.GITHUB_TOKEN`. GitHub does not star
 | `update-type`          | Yes      | —              | `patch`, `minor` or `major`, or the `dependabot/fetch-metadata` form (`version-update:semver-patch`). Empty or unknown counts as not allowed |
 | `allowed-update-types` | No       | `patch,minor`  | Comma-separated update types to auto-merge                                                           |
 | `merge-method`         | No       | `squash`       | `squash`, `merge` or `rebase`                                                                        |
-| `rebase-dependabot-on-conflict` | No | `false` | `true` to comment `@dependabot rebase` when the PR conflicts with its base. Dependabot can open a grouped PR against a base that a sibling PR from the same run has since changed (both touching the lockfile), and only rebases on its own when the base moves again |
+| `recreate-dependabot-on-conflict` | No | `false` | `true` to comment `@dependabot recreate` when the PR conflicts with its base (at most once per PR). Dependabot can open a grouped PR against a base that a sibling PR from the same run has since changed; `@dependabot rebase` reports such a PR as already up to date. Recreating overwrites commits others pushed to the PR |
 
 | Output    | Description                                                    |
 | --------- | -------------------------------------------------------------- |
@@ -457,10 +457,10 @@ jobs:
           github-token: ${{ secrets.PAT_TOKEN }}
           pr-number: ${{ github.event.pull_request.number }}
           update-type: ${{ steps.metadata.outputs.update-type }}
-          rebase-dependabot-on-conflict: true
+          recreate-dependabot-on-conflict: true
 ```
 
-`rebase-dependabot-on-conflict` covers a race within one Dependabot run: a group PR is built against `main`, a sibling PR from the same run auto-merges first, and the group PR opens already conflicting on the lockfile. Dependabot only rebases on its own when `main` moves again later.
+`recreate-dependabot-on-conflict` covers a race within one Dependabot run: a group PR is built against `main`, a sibling PR from the same run auto-merges first, and the group PR opens already conflicting on the lockfile. `@dependabot rebase` answers that such a PR is already up to date, so the action asks for `@dependabot recreate`, once.
 
 For a grouped PR, `update-type` is the highest update type in the group, so a group containing a major is never auto-merged.
 

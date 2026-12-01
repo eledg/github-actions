@@ -29,12 +29,14 @@ inputs:
     description: Merge method once checks pass (squash, merge or rebase).
     required: false
     default: squash
-  rebase-dependabot-on-conflict:
+  recreate-dependabot-on-conflict:
     description: >
-      'true' to comment "@dependabot rebase" when auto-merge is enabled but
-      the PR conflicts with its base. Dependabot can open a grouped PR
-      against a base that a sibling PR from the same run has since changed,
-      and it only rebases on its own when the base moves again afterwards.
+      'true' to comment "@dependabot recreate" when the PR conflicts with its
+      base. Dependabot can open a grouped PR against a base that a sibling PR
+      from the same run has since changed; "@dependabot rebase" reports such
+      a PR as already up to date, so it has to be recreated. Recreating
+      overwrites any commits pushed to the PR by others. Posted at most once
+      per PR, so a PR that conflicts again is left for a person.
     required: false
     default: "false"
 outputs:
@@ -55,7 +57,7 @@ runs:
         UPDATE_TYPE: ${{ inputs.update-type }}
         ALLOWED: ${{ inputs.allowed-update-types }}
         MERGE_METHOD: ${{ inputs.merge-method }}
-        REBASE_ON_CONFLICT: ${{ inputs.rebase-dependabot-on-conflict }}
+        RECREATE_ON_CONFLICT: ${{ inputs.recreate-dependabot-on-conflict }}
       run: |
         set -euo pipefail
 
@@ -81,7 +83,7 @@ runs:
 
         if [ "$allowed" = true ]; then
           # GitHub can refuse to enable auto-merge on a PR that already
-          # conflicts, so a failure here is only fatal if no rebase follows.
+          # conflicts, so a failure here is only fatal if no recreate follows.
           enable_failed=false
           if gh pr merge "$PR_NUMBER" --auto "--$MERGE_METHOD"; then
             echo "Auto-merge enabled for #$PR_NUMBER ($type update)."
@@ -91,7 +93,7 @@ runs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if [ "$REBASE_ON_CONFLICT" = "true" ]; then
+          if [ "$RECREATE_ON_CONFLICT" = "true" ]; then
             # GitHub computes mergeability in the background; UNKNOWN means not yet.
             mergeable=UNKNOWN
             for _ in $(seq 1 12); do
@@ -100,13 +102,18 @@ runs:
               sleep 5
             done
             if [ "$mergeable" = "CONFLICTING" ]; then
-              # Dependabot's rebase push re-runs the calling workflow, which
+              asked=$(gh pr view "$PR_NUMBER" --json comments --jq '[.comments[] | select(.body == "@dependabot recreate")] | length')
+              if [ "$asked" -gt 0 ]; then
+                echo "::warning::#$PR_NUMBER still conflicts after an earlier recreate; leaving it for manual review."
+                exit 0
+              fi
+              # Dependabot's force-push re-runs the calling workflow, which
               # enables auto-merge again if it could not be enabled now.
-              gh pr comment "$PR_NUMBER" --body "@dependabot rebase"
-              echo "#$PR_NUMBER conflicts with its base; asked Dependabot to rebase."
+              gh pr comment "$PR_NUMBER" --body "@dependabot recreate"
+              echo "#$PR_NUMBER conflicts with its base; asked Dependabot to recreate it."
               exit 0
             fi
-            echo "#$PR_NUMBER mergeable state: $mergeable; no rebase needed."
+            echo "#$PR_NUMBER mergeable state: $mergeable; no recreate needed."
           fi
 
           if [ "$enable_failed" = true ]; then
