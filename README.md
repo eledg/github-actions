@@ -211,13 +211,14 @@ Checks for a newer pnpm version on npm and opens a PR to update the `packageMana
     assignees: your-github-username
 ```
 
-To merge patch and minor upgrades automatically once required checks pass, pass a PAT and set `auto-merge-update-types`:
+To merge patch and minor upgrades automatically once required checks pass, pass a PAT and set `auto-merge-update-types`. Pair it with `min-release-age-days`, so a release has been public for a while before it can merge unattended:
 
 ```yaml
 - uses: eledg/github-actions/update-pnpm@v1
   with:
     github-token: ${{ secrets.PAT_TOKEN }}
     auto-merge-update-types: patch,minor
+    min-release-age-days: 5 # only offer releases public for 5+ days
 ```
 
 | Input          | Required | Default | Description                                                    |
@@ -228,7 +229,7 @@ To merge patch and minor upgrades automatically once required checks pass, pass 
 | `labels`       | No       | `build` | Labels to apply to the pull request                            |
 | `node-version` | No       | `lts/*` | Node.js version to install                                     |
 | `auto-merge-update-types`         | No       | `''`    | Comma-separated bump types (`patch`, `minor`, `major`) whose PR gets auto-merge enabled. Empty leaves every PR for manual merge. See [`enable-auto-merge`](#enable-auto-merge) |
-| `auto-merge-min-release-age-days` | No       | `5`     | Only enable auto-merge once the new version has been published this many days. A younger release still gets its PR; a later run enables auto-merge on it |
+| `min-release-age-days`            | No       | `0`     | Only offer releases published at least this many days ago: the newest stable release that old is chosen (like Dependabot `cooldown` and pnpm `minimumReleaseAge`). `0` offers the latest |
 
 Requires `contents: write` and `pull-requests: write` permissions on the calling workflow.
 
@@ -302,6 +303,7 @@ Pass a PAT or GitHub App token, not `secrets.GITHUB_TOKEN`. GitHub does not star
 | `update-type`          | Yes      | —              | `patch`, `minor` or `major`, or the `dependabot/fetch-metadata` form (`version-update:semver-patch`). Empty or unknown counts as not allowed |
 | `allowed-update-types` | No       | `patch,minor`  | Comma-separated update types to auto-merge                                                           |
 | `merge-method`         | No       | `squash`       | `squash`, `merge` or `rebase`                                                                        |
+| `recreate-dependabot-on-conflict` | No | `false` | `true` to comment `@dependabot recreate` when the PR conflicts with its base (at most once per PR). Dependabot can open a grouped PR against a base that a sibling PR from the same run has since changed; `@dependabot rebase` reports such a PR as already up to date. Recreating overwrites commits others pushed to the PR |
 
 | Output    | Description                                                    |
 | --------- | -------------------------------------------------------------- |
@@ -455,7 +457,10 @@ jobs:
           github-token: ${{ secrets.PAT_TOKEN }}
           pr-number: ${{ github.event.pull_request.number }}
           update-type: ${{ steps.metadata.outputs.update-type }}
+          recreate-dependabot-on-conflict: true
 ```
+
+`recreate-dependabot-on-conflict` covers a race within one Dependabot run: a group PR is built against `main`, a sibling PR from the same run auto-merges first, and the group PR opens already conflicting on the lockfile. `@dependabot rebase` answers that such a PR is already up to date, so the action asks for `@dependabot recreate`, once.
 
 For a grouped PR, `update-type` is the highest update type in the group, so a group containing a major is never auto-merged.
 
