@@ -380,13 +380,13 @@ Installs Playwright Chromium for a pnpm workspace with caching. On a cache hit, 
 
 Add a workflow to any repo that uses Dependabot, so that a major-version-bump PR gets an `@claude` comment asking it to check compatibility and fix what it safely can. Uses [`review-major-upgrade`](#review-major-upgrade) under the hood.
 
-This must trigger on `pull_request_target`, not `pull_request`: GitHub always gives `pull_request`-triggered workflows a **read-only** token with no secrets when the PR author is Dependabot, regardless of the `permissions:` block, so a plain `pull_request` workflow can't post a comment. `pull_request_target` runs with the base repo's normal permissions instead. This is safe here because the workflow never checks out or runs the PR's code — it only reads event metadata and calls the GitHub API.
+It triggers on `pull_request`, as [GitHub's Dependabot examples](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions) do. Public repositories block `pull_request_target` by default ([GitHub's policy](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)). A Dependabot-triggered `pull_request` run gets a read-only `GITHUB_TOKEN` unless the workflow's `permissions:` raises it, as `pull-requests: write` does here, and only **Dependabot** secrets (this workflow needs none). Gate on the PR's author, not the forgeable `github.actor`.
 
 ```yaml
 name: Dependabot major version review
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
 
 permissions:
@@ -394,7 +394,7 @@ permissions:
 
 jobs:
   review-major-bump:
-    if: github.actor == 'dependabot[bot]'
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Dependabot metadata
@@ -425,13 +425,13 @@ Requires `pull-requests: write` permission on the calling workflow, and the [Cla
 
 Add a workflow to any repo that uses Dependabot, so that patch and minor PRs merge themselves once required checks pass, and majors are left for review. Uses [`enable-auto-merge`](#enable-auto-merge) under the hood. Pair it with a Dependabot [`cooldown`](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference#cooldown-) so a release has been public for a few days before it can merge unattended.
 
-Like the major version review, it triggers on `pull_request_target` because a Dependabot `pull_request` run gets no secrets. It never checks out the PR's code. It re-runs when Dependabot itself pushes to the PR (a rebase, or a grouped PR gaining another update), so auto-merge is turned off if the group now includes a major. Pushes by anyone else are skipped.
+Like the major version review, it triggers on `pull_request`. It needs a token other than `GITHUB_TOKEN` (see [`enable-auto-merge`](#enable-auto-merge)), and a Dependabot-triggered run gets only Dependabot secrets, so store that token as a **Dependabot secret** too (Settings → Secrets and variables → Dependabot), with the same name as the Actions secret. It never checks out the PR's code. It re-runs when Dependabot itself pushes to the PR (a rebase, or a grouped PR gaining another update), so auto-merge is turned off if the group now includes a major. Pushes by anyone else are skipped.
 
 ```yaml
 name: Dependabot auto-merge
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions:
