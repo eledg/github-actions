@@ -84,12 +84,31 @@ runs:
         if [ "$allowed" = true ]; then
           # GitHub can refuse to enable auto-merge on a PR that already
           # conflicts, so a failure here is only fatal if no recreate follows.
-          enable_failed=false
-          if gh pr merge "$PR_NUMBER" --auto "--$MERGE_METHOD"; then
+          #
+          # When the PR's checks have already passed, `gh pr merge --auto`
+          # merges straight away instead. That merge fails with "Base branch
+          # was modified" if another PR merged into the base a moment
+          # earlier (two Dependabot PRs passing together). The base needs no
+          # update (that error is not "branch is behind"), so retry a few
+          # times before treating it as a failure.
+          enable_failed=true
+          for attempt in 1 2 3; do
+            if gh pr merge "$PR_NUMBER" --auto "--$MERGE_METHOD"; then
+              enable_failed=false
+              break
+            fi
+            state=$(gh pr view "$PR_NUMBER" --json state --jq .state)
+            if [ "$state" = "MERGED" ]; then enable_failed=false; break; fi
+            [ "$state" = "OPEN" ] || break
+            if [ "$attempt" -lt 3 ]; then
+              echo "Merge attempt $attempt for #$PR_NUMBER failed; retrying in $((attempt * 10))s."
+              sleep $((attempt * 10))
+            fi
+          done
+          if [ "$enable_failed" = false ]; then
             echo "Auto-merge enabled for #$PR_NUMBER ($type update)."
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
-            enable_failed=true
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
