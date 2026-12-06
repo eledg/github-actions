@@ -286,6 +286,8 @@ Turns on GitHub [auto-merge](https://docs.github.com/en/pull-requests/collaborat
 
 Auto-merge waits for the base branch's required status checks, so it is only as safe as those checks. The repository must allow auto-merge (Settings → General → Allow auto-merge).
 
+If the PR's checks have already passed (for example, when the workflow is re-run), `gh pr merge --auto` merges it straight away. When another PR merged into the base a moment earlier, that merge fails with "Base branch was modified", so the action retries up to three times, 10 and then 20 seconds apart, before failing.
+
 Pass a PAT or GitHub App token, not `secrets.GITHUB_TOKEN`. GitHub does not start workflow runs for events made with `GITHUB_TOKEN`, so a merge it enabled would not run the base branch's `push` workflows (release, deploy).
 
 ```yaml
