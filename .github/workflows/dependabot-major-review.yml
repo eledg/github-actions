@@ -1,7 +1,11 @@
 name: Dependabot major version review
 
+# Uses pull_request, as GitHub's Dependabot examples do: public repositories
+# block pull_request_target by default. A Dependabot-triggered run gets a
+# read-only GITHUB_TOKEN unless `permissions` raises it, which it does here for
+# the comment, and only Dependabot secrets (this job needs none).
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
 
 permissions:
@@ -9,12 +13,15 @@ permissions:
 
 jobs:
   review-major-bump:
-    if: github.actor == 'dependabot[bot]'
+    # The PR's author, not the forgeable github.actor.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      # Deliberately no `ref:` — on pull_request_target this checks out the
-      # base branch, not the PR head, since we never build or run PR code.
+      # The base branch, not the PR: the local action below must be main's
+      # copy, never one the PR changes.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
 
       - name: Dependabot metadata
         id: metadata
