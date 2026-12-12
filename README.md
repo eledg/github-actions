@@ -64,6 +64,27 @@ Runs `pnpm coverage` and uploads results to Codecov.
 
 ---
 
+### `sonar-scan`
+
+Runs a SonarCloud scan with a `sonar-scanner-cli` downloaded straight from `binaries.sonarsource.com` (bypassing the npm bootstrapper and its sonarcloud.io JRE-provisioning call), and can fail the job on a failed quality gate or on new issues. Run it from the repo root: the scan reads `sonar-project.properties` there, and the issue check takes the project key from it. Needs the coverage reports and `fetch-depth: 0` checkout the scan itself needs.
+
+```yaml
+- uses: eledg/github-actions/sonar-scan@v1
+  with:
+    sonar-token: ${{ secrets.SONAR_TOKEN }}
+    wait-for-quality-gate: true
+    fail-on-new-issues: true
+```
+
+| Input                   | Required | Default      | Description                                                                                                                                                       |
+| ----------------------- | -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sonar-token`           | Yes      | —            | SonarCloud token                                                                                                                                                  |
+| `wait-for-quality-gate` | No       | `false`      | Wait for the quality gate result and fail the job if it fails                                                                                                     |
+| `fail-on-new-issues`    | No       | `false`      | Fail on any unresolved issue on new code: the pull request's for `pull_request` runs, `main`'s otherwise. Runs even if the gate failed, so the count is reported. |
+| `scanner-version`       | No       | `8.1.0.6389` | `sonar-scanner-cli` version (no-JRE build)                                                                                                                        |
+
+---
+
 ### `filter-changes`
 
 Outputs a boolean indicating whether any of the specified paths were modified in the current push or PR. Requires the repo to be checked out with `fetch-depth: 0`.
