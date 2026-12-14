@@ -150,15 +150,31 @@ Assumes an AWS IAM role via OIDC and runs `pnpm --filter <filter> diff -- -c <co
 
 | Input            | Required | Default     | Description                                               |
 | ---------------- | -------- | ----------- | --------------------------------------------------------- |
-| `role-to-assume` | Yes      | —           | IAM role ARN to assume via OIDC                           |
-| `env-name`       | Yes      | —           | CDK context value passed as `-c <context-key>=<env-name>` |
+| `role-to-assume` | Yes¹     | —           | IAM role ARN to assume via OIDC                           |
+| `env-name`       | Yes¹     | —           | CDK context value passed as `-c <context-key>=<env-name>` |
 | `aws-region`     | No       | `eu-west-1` | AWS region                                                |
 | `filter`         | No       | `infra`     | pnpm workspace filter for the CDK app                     |
 | `context-key`    | No       | `envName`   | CDK context key passed via `-c KEY=value`                 |
 | `app`            | No       | —           | CDK app command passed as `--app`; defaults to `cdk.json` |
 | `label`          | No       | —           | PR comment heading; each label gets its own comment       |
+| `skipped-reason` | No       | —           | Runs no diff, and says in the PR comment why              |
 
-Requires `id-token: write` and `pull-requests: write` permissions on the calling job.
+¹ Unless `skipped-reason` is set.
+
+Requires `id-token: write` and `pull-requests: write` permissions on the calling job (only `pull-requests: write` with
+`skipped-reason`).
+
+When a job decides there is nothing to diff, pass `skipped-reason` instead of skipping the step. It runs no diff and
+needs no AWS credentials or install, but still updates the PR's comment (the same one, per label) to say the diff was
+skipped and why. So a diff posted for an earlier commit is never left standing once later commits drop the
+infrastructure changes.
+
+```yaml
+- uses: eledg/github-actions/cdk-diff@v1
+  with:
+    skipped-reason: no change since `${{ github.event.pull_request.base.sha }}` reaches the CDK app
+    label: staging
+```
 
 Without a `label`, the action keeps one comment per PR. With one, each label gets its own comment, headed and
 footed with the label, so a PR can show the diff of several environments, each assumed with its own role. Run one

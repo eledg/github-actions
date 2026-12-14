@@ -15,7 +15,6 @@ const {
  */
 module.exports = async ({ github, context }) => {
   const fs = require('fs');
-  const diffOutput = fs.readFileSync('cdk-diff.txt', 'utf8');
 
   // Each label gets its own comment, so one PR can show several environments' diffs. No label keeps the original
   // marker, which is not a substring of a labelled one.
@@ -24,6 +23,31 @@ module.exports = async ({ github, context }) => {
     ? `<!-- cdk-diff-comment:${label} -->`
     : '<!-- cdk-diff-comment -->';
   const { commitSha, timestamp, prNumber } = getCommentContext(context);
+  const footer = buildFooter({
+    label: label ? `CDK diff against ${label}` : 'CDK diff',
+    commitSha,
+    timestamp,
+  });
+  const heading = `## 🏗️ CDK Infrastructure Changes${label ? `: ${label}` : ''}`;
+
+  // Nothing to diff: the same comment says so, so a diff posted for an earlier commit never stands for this one.
+  const skippedReason = process.env.SKIPPED_REASON?.trim() || '';
+  if (skippedReason) {
+    return upsertComment({
+      github,
+      prNumber,
+      repo: context.repo,
+      marker: commentMarker,
+      body: `${commentMarker}
+${heading}
+
+⏭️ CDK diff skipped: ${skippedReason}
+
+${footer}`,
+    });
+  }
+
+  const diffOutput = fs.readFileSync('cdk-diff.txt', 'utf8');
 
   // Parse stack-level changes from the diff output
   const stackSections = diffOutput
@@ -77,14 +101,8 @@ ${stacks.map((s) => `| ${s.name} | ${status(s)} |`).join('\n')}`;
     formattedDiff = `${formattedDiff.substring(0, maxDiffLength)}\n\n... (output truncated)`;
   }
 
-  const footer = buildFooter({
-    label: label ? `CDK diff against ${label}` : 'CDK diff',
-    commitSha,
-    timestamp,
-  });
-
   const body = `${commentMarker}
-## 🏗️ CDK Infrastructure Changes${label ? `: ${label}` : ''}
+${heading}
 
 ${stackSummary}
 
