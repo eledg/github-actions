@@ -219,8 +219,9 @@ module.exports = async ({ github, context, core, env = process.env }) => {
     }
   }
 
-  // Report. With no changes and every check passing there is nothing to say, so an earlier comment is updated (it may
-  // describe a migration since removed) but none is created.
+  // Report. When the schema and migrations didn't change and every check passed, the comment says so. Unless
+  // comment-when-unchanged is 'false', that is a new comment too; either way an earlier one is updated, so it never
+  // describes a migration since removed.
   const pr = context.payload.pull_request;
   const headSha = pr?.head.sha ?? context.sha;
   const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 19);
@@ -244,7 +245,7 @@ module.exports = async ({ github, context, core, env = process.env }) => {
       repo: context.repo,
       marker: MARKER,
       body,
-      create: !quiet,
+      create: !quiet || env.COMMENT_WHEN_UNCHANGED !== 'false',
     });
     core.setOutput('comment-id', commentId === null ? '' : String(commentId));
   }

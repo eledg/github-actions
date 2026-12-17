@@ -47,6 +47,12 @@ inputs:
     description: Comment on the PR. Never on a push or a PR from a fork, whose token can't write.
     required: false
     default: 'true'
+  comment-when-unchanged:
+    description: >-
+      Comment on a PR whose schema and migrations didn't change (when every check passed). When 'false', such a PR gets
+      no new comment, but an earlier one is still updated, so it never describes a migration since removed.
+    required: false
+    default: 'true'
   github-token:
     description: Token for the PR comment
     required: false
@@ -113,6 +119,7 @@ runs:
         SQUAWK_CONFIG: ${{ inputs.squawk-config }}
         FAIL_ON_LINT: ${{ inputs.fail-on-lint }}
         COMMENT: ${{ inputs.comment }}
+        COMMENT_WHEN_UNCHANGED: ${{ inputs.comment-when-unchanged }}
         GENERATE_COMMAND: pnpm --filter ${{ inputs.db-package }} exec drizzle-kit generate
         STATE_DIR: ${{ runner.temp }}/check-drizzle-migrations
         # This action's folder: inside github-script, GITHUB_ACTION_PATH is github-script's own.
