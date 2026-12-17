@@ -199,6 +199,89 @@ shows its account and region.
 
 ---
 
+### `check-drizzle-migrations`
+
+Checks a Drizzle Kit (0.x) migrations folder before merge, and reports every result in one PR comment and the job
+summary. No database is needed. It fails the job when:
+
+- **`drizzle-kit check` fails**: two migrations share a parent snapshot (two PRs each added the next migration), or a
+  snapshot is malformed.
+- **The schema has changes with no migration**: it runs `drizzle-kit generate` and fails if anything is written. The
+  folder is put back afterwards. A rename question, which `generate` can't ask without a terminal, fails too.
+- **The journal is out of order**: new entries must come after the base's, with `idx` counting up by one and a `when`
+  later than every earlier entry's. Drizzle's Postgres migrator applies only entries with a `when` later than the last
+  one it applied, so a migration generated before one already merged would be skipped without an error.
+- **A migration already on the base changed**: its SQL, snapshot or journal entry was edited, deleted or renamed. The
+  migrator never re-runs a migration it has applied, so the edit would never reach a database that has it.
+- **A new migration can't run in a transaction**: the migrator runs every pending migration in one transaction, so
+  `CREATE INDEX CONCURRENTLY`, `VACUUM` and the like fail the deploy.
+- **[Squawk](https://squawkhq.com/docs/rules) reports a finding** in a new migration, linted as running in a
+  transaction. Set `fail-on-lint: 'false'` to report findings as warnings instead.
+
+Run it on pull requests and on pushes to the default branch. Two PRs can each pass alone and clash once both are
+merged, and the push run catches that.
+
+```yaml
+check-db-migrations:
+  runs-on: ubuntu-latest
+  permissions:
+    contents: read
+    pull-requests: write
+  steps:
+    # The base commit must be in the history.
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+        filter: blob:none
+    - uses: eledg/github-actions/setup-pnpm@v1
+      with:
+        filter: db
+    - uses: eledg/github-actions/check-drizzle-migrations@v1
+      with:
+        pg-version: '17'
+```
+
+| Input             | Required | Default                                     | Description                                                              |
+| ----------------- | -------- | ------------------------------------------- | ------------------------------------------------------------------------ |
+| `db-package`      | No       | `db`                                        | pnpm workspace filter for the package with the Drizzle config            |
+| `drizzle-config`  | No       | `drizzle.config.ts`                         | Drizzle Kit config, relative to that package                             |
+| `schema-path`     | No       | `packages/db/src/schema/`                   | Schema folder, relative to the repo root                                 |
+| `migrations-path` | No       | `packages/db/src/migrations/`               | Migrations folder (Drizzle Kit's `out`), relative to the repo root       |
+| `base-sha`        | No       | The PR's base, or the commit before a push | The commit to compare with                                               |
+| `pg-version`      | No       | —                                           | Postgres version, for Squawk                                             |
+| `squawk-version`  | No       | `2.75.0`                                    | `squawk-cli` version from npm                                            |
+| `squawk-config`   | No       | —                                           | Squawk config file; by default the nearest `.squawk.toml` above the migrations folder |
+| `fail-on-lint`    | No       | `true`                                      | Fail on Squawk findings; `'false'` reports them as warnings              |
+| `comment`         | No       | `true`                                      | Comment on the PR (never on a push, or on a PR from a fork)              |
+| `github-token`    | No       | `github.token`                              | Token for the PR comment                                                 |
+
+Outputs: `has-changes` (whether the schema or migrations changed since the base) and `comment-id`.
+
+When nothing changed and every check passes, no comment is created. An earlier comment is updated to say so, so it
+never describes a migration that has since been removed.
+
+**Squawk.** Its defaults include rules that every Drizzle migration breaks until the repo decides:
+
+- `require-lock-timeout` and `require-statement-timeout`: start each migration with
+  `SET LOCAL lock_timeout = '…';--> statement-breakpoint` (and the same for `statement_timeout`). It lasts until the
+  migrator's transaction ends.
+- Style rules such as `prefer-text-field` and `prefer-bigint-over-int`: exclude any the schema doesn't follow.
+
+Put exclusions in a `.squawk.toml` at or above the migrations folder, each with its reason:
+
+```toml
+excluded_rules = [
+  "prefer-text-field", # varchar(n) is our convention for bounded fields
+]
+```
+
+For a single statement, put `-- squawk-ignore <rule>` and the reason on the line above it. Squawk suggests
+`CONCURRENTLY` for an index on an existing table, which the migrator can't run. On a small table, ignore the rule and
+say why. On a large one, create the index concurrently outside the migrator first, and write the migration as
+`CREATE INDEX IF NOT EXISTS`.
+
+---
+
 ### `check-action-dependencies`
 
 Scans composite `action.yml` files for outdated action dependencies and opens a PR with major-version updates. Dependabot covers `.github/workflows/` files but not composite action files — this fills that gap.
