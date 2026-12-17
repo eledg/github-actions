@@ -1,0 +1,124 @@
+name: Check Drizzle Migrations
+description: >-
+  Fail when Drizzle migrations disagree with the schema, break the journal's order, edit a migration already merged, or
+  can't run in the migrator's transaction; lint new migrations with Squawk; report it all in one PR comment.
+inputs:
+  db-package:
+    description: pnpm workspace filter for the package that holds the Drizzle config (drizzle-kit must be installed)
+    required: false
+    default: db
+  drizzle-config:
+    description: Drizzle Kit config file, relative to that package
+    required: false
+    default: drizzle.config.ts
+  schema-path:
+    description: The schema folder, relative to the repo root
+    required: false
+    default: packages/db/src/schema/
+  migrations-path:
+    description: The migrations folder (Drizzle Kit's `out`), relative to the repo root
+    required: false
+    default: packages/db/src/migrations/
+  base-sha:
+    description: >-
+      The commit to compare with. Defaults to the PR's base, or on a push to the commit before it. Needs the history,
+      so check out with fetch-depth: 0.
+    required: false
+    default: ${{ github.event.pull_request.base.sha || github.event.before }}
+  pg-version:
+    description: Postgres version the migrations run on, for Squawk (e.g. 17)
+    required: false
+    default: ''
+  squawk-version:
+    description: squawk-cli version from npm
+    required: false
+    default: 2.75.0
+  squawk-config:
+    description: >-
+      Squawk config file, relative to the repo root. Empty finds the nearest .squawk.toml at or above the migrations
+      folder.
+    required: false
+    default: ''
+  fail-on-lint:
+    description: Fail on Squawk findings. When 'false' they are reported as warnings.
+    required: false
+    default: 'true'
+  comment:
+    description: Comment on the PR. Never on a push or a PR from a fork, whose token can't write.
+    required: false
+    default: 'true'
+  github-token:
+    description: Token for the PR comment
+    required: false
+    default: ${{ github.token }}
+outputs:
+  has-changes:
+    description: Whether the schema or migrations changed since the base
+    value: ${{ steps.report.outputs.has-changes }}
+  comment-id:
+    description: ID of the PR comment, if one was created or updated
+    value: ${{ steps.report.outputs.comment-id }}
+runs:
+  using: composite
+  steps:
+    - name: Check the migration history
+      shell: bash
+      env:
+        DB_PACKAGE: ${{ inputs.db-package }}
+        DRIZZLE_CONFIG: ${{ inputs.drizzle-config }}
+        STATE_DIR: ${{ runner.temp }}/check-drizzle-migrations
+      run: |
+        mkdir -p "$STATE_DIR"
+        set +e
+        pnpm --filter "$DB_PACKAGE" --fail-if-no-match exec drizzle-kit check --config "$DRIZZLE_CONFIG" 2>&1 | tee "$STATE_DIR/check.log"
+        echo "${PIPESTATUS[0]}" > "$STATE_DIR/check.status"
+
+    # Anything `generate` writes is a migration the schema needs and nobody committed. The timeout stops the prompt it
+    # shows when it can't tell a rename from a drop and an add. The folder is put back afterwards.
+    - name: Check the schema matches the migrations
+      shell: bash
+      env:
+        DB_PACKAGE: ${{ inputs.db-package }}
+        DRIZZLE_CONFIG: ${{ inputs.drizzle-config }}
+        MIGRATIONS_PATH: ${{ inputs.migrations-path }}
+        STATE_DIR: ${{ runner.temp }}/check-drizzle-migrations
+      run: |
+        set +e
+        git status --porcelain --untracked-files=all -- "$MIGRATIONS_PATH" > "$STATE_DIR/dirty-before.txt"
+        if [ -s "$STATE_DIR/dirty-before.txt" ]; then
+          echo "The migrations folder has uncommitted changes; not running generate."
+          echo 1 > "$STATE_DIR/generate.status"
+          exit 0
+        fi
+        timeout 120 pnpm --filter "$DB_PACKAGE" --fail-if-no-match exec drizzle-kit generate --config "$DRIZZLE_CONFIG" < /dev/null 2>&1 | tee "$STATE_DIR/generate.log"
+        echo "${PIPESTATUS[0]}" > "$STATE_DIR/generate.status"
+        git status --porcelain --untracked-files=all -- "$MIGRATIONS_PATH" > "$STATE_DIR/generated.txt"
+        # Show the SQL it would have added.
+        git ls-files --others --exclude-standard -- "$MIGRATIONS_PATH" | grep '\.sql$' | while read -r file; do
+          printf '\n-- %s\n' "$file" >> "$STATE_DIR/generate.log"
+          cat "$file" >> "$STATE_DIR/generate.log"
+        done
+        git checkout -- "$MIGRATIONS_PATH" 2>/dev/null
+        git clean -fdq -- "$MIGRATIONS_PATH"
+
+    - name: Check and report
+      id: report
+      uses: actions/github-script@v9
+      env:
+        BASE_SHA: ${{ inputs.base-sha }}
+        SCHEMA_PATH: ${{ inputs.schema-path }}
+        MIGRATIONS_PATH: ${{ inputs.migrations-path }}
+        PG_VERSION: ${{ inputs.pg-version }}
+        SQUAWK_VERSION: ${{ inputs.squawk-version }}
+        SQUAWK_CONFIG: ${{ inputs.squawk-config }}
+        FAIL_ON_LINT: ${{ inputs.fail-on-lint }}
+        COMMENT: ${{ inputs.comment }}
+        GENERATE_COMMAND: pnpm --filter ${{ inputs.db-package }} exec drizzle-kit generate
+        STATE_DIR: ${{ runner.temp }}/check-drizzle-migrations
+        # This action's folder: inside github-script, GITHUB_ACTION_PATH is github-script's own.
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const run = require(`${process.env.ACTION_PATH}/run.js`);
+          await run({ github, context, core });

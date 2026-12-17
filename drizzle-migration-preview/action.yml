@@ -1,5 +1,7 @@
 name: Drizzle Migration Preview
-description: Create or update a PR comment with Drizzle migration SQL preview and automated safety checks
+description: >-
+  Deprecated: use check-drizzle-migrations, which also fails on drift, journal order and edited migrations, and lints
+  with Squawk. Creates or updates a PR comment with Drizzle migration SQL preview and automated safety checks.
 inputs:
   base-ref:
     description: Base branch to compare against (e.g., main)
