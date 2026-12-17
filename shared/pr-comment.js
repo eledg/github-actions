@@ -46,9 +46,11 @@ const buildFooter = ({ label, commitSha, timestamp }) =>
  * @param {object} params.repo - { owner, repo }
  * @param {string} params.marker - Hidden HTML comment marker (e.g. "<!-- my-marker -->")
  * @param {string} params.body - Full comment body (should include the marker)
- * @returns {Promise<number>} The comment ID
+ * @param {boolean} [params.create] - Create the comment when there is none (default). When false, only an existing
+ *   comment is updated, and the result is null if there is none.
+ * @returns {Promise<number | null>} The comment ID
  */
-const upsertComment = async ({ github, prNumber, repo, marker, body }) => {
+const upsertComment = async ({ github, prNumber, repo, marker, body, create = true }) => {
   // Every page: a PR with more than one page of comments would otherwise get a second bot comment.
   const comments = await github.paginate(github.rest.issues.listComments, {
     owner: repo.owner,
@@ -69,6 +71,10 @@ const upsertComment = async ({ github, prNumber, repo, marker, body }) => {
       body,
     });
     return existingComment.id;
+  }
+
+  if (!create) {
+    return null;
   }
 
   const { data: newComment } = await github.rest.issues.createComment({

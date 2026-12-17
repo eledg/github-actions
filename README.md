@@ -253,12 +253,14 @@ check-db-migrations:
 | `squawk-config`   | No       | —                                           | Squawk config file; by default the nearest `.squawk.toml` above the migrations folder |
 | `fail-on-lint`    | No       | `true`                                      | Fail on Squawk findings; `'false'` reports them as warnings              |
 | `comment`         | No       | `true`                                      | Comment on the PR (never on a push, or on a PR from a fork)              |
+| `comment-when-unchanged` | No | `true`                                      | Also comment when the schema and migrations didn't change; `'false'` only updates an earlier comment |
 | `github-token`    | No       | `github.token`                              | Token for the PR comment                                                 |
 
 Outputs: `has-changes` (whether the schema or migrations changed since the base) and `comment-id`.
 
 Every PR gets the comment. When the schema and migrations didn't change and every check passed, it says so, and later
-pushes update the same comment, so it never describes a migration that has since been removed.
+pushes update the same comment, so it never describes a migration that has since been removed. Set
+`comment-when-unchanged: 'false'` to comment only on PRs that change them; an earlier comment is still updated.
 
 **Squawk.** Its defaults include rules that every Drizzle migration breaks until the repo decides:
 

@@ -179,6 +179,23 @@ test('no changes comments to say so, updating an earlier comment', async () => {
   assert.match(earlier.updated[0].body, /No schema or migration changes/);
 });
 
+test('with comment-when-unchanged false, no changes creates no comment but still updates an earlier one', async () => {
+  const repo = makeRepo(() => {});
+  const env = { COMMENT_WHEN_UNCHANGED: 'false' };
+  const fresh = await runIn(repo, { env });
+  assert.equal(fresh.failed, null);
+  assert.equal(fresh.created.length, 0);
+  assert.equal(fresh.outputs['comment-id'], '');
+
+  const earlier = await runIn(repo, { env, existingComment: `${MARKER}\nold` });
+  assert.equal(earlier.updated.length, 1);
+  assert.match(earlier.updated[0].body, /No schema or migration changes/);
+
+  // A change, or a failed check, still gets a new comment.
+  const changed = await runIn(makeRepo(addPosts(SAFE_POSTS)), { env });
+  assert.equal(changed.created.length, 1);
+});
+
 test('drift fails even with no schema files changed, and is commented', async () => {
   const calls = await runIn(makeRepo(() => {}), {
     state: { 'generated.txt': `?? ${MIGRATIONS}/0001_new.sql\n`, 'generate.log': '\u001b[33mgenerated\u001b[0m' },
