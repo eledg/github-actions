@@ -41,12 +41,8 @@ test('upsertComment reads every page and updates the bot comment with the marker
   assert.equal(calls.paginated[0].params.per_page, 100);
 });
 
-test('upsertComment creates a comment when there is none, unless create is false', async () => {
-  const created = fakeGithub([]);
-  assert.equal(await upsertComment({ github: created.github, prNumber: 5, repo, marker, body: 'new' }), 2);
-  assert.deepEqual(created.calls.created, ['new']);
-
-  const skipped = fakeGithub([]);
-  assert.equal(await upsertComment({ github: skipped.github, prNumber: 5, repo, marker, body: 'new', create: false }), null);
-  assert.deepEqual(skipped.calls.created, []);
+test('upsertComment creates a comment when there is none', async () => {
+  const { github, calls } = fakeGithub([]);
+  assert.equal(await upsertComment({ github, prNumber: 5, repo, marker, body: 'new' }), 2);
+  assert.deepEqual(calls.created, ['new']);
 });

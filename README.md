@@ -257,8 +257,8 @@ check-db-migrations:
 
 Outputs: `has-changes` (whether the schema or migrations changed since the base) and `comment-id`.
 
-When nothing changed and every check passes, no comment is created. An earlier comment is updated to say so, so it
-never describes a migration that has since been removed.
+Every PR gets the comment. When the schema and migrations didn't change and every check passed, it says so, and later
+pushes update the same comment, so it never describes a migration that has since been removed.
 
 **Squawk.** Its defaults include rules that every Drizzle migration breaks until the repo decides:
 

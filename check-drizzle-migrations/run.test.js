@@ -164,15 +164,17 @@ test('a clean new migration passes and is commented with its SQL', async () => {
   assert.ok(!calls.summary.includes(MARKER));
 });
 
-test('no changes creates no comment but updates an earlier one', async () => {
+test('no changes comments to say so, updating an earlier comment', async () => {
   const repo = makeRepo(() => {});
   const fresh = await runIn(repo);
   assert.equal(fresh.failed, null);
   assert.equal(fresh.outputs['has-changes'], 'false');
-  assert.equal(fresh.created.length, 0);
-  assert.equal(fresh.outputs['comment-id'], '');
+  assert.equal(fresh.created.length, 1);
+  assert.match(fresh.created[0], /No schema or migration changes/);
+  assert.equal(fresh.outputs['comment-id'], '99');
 
   const earlier = await runIn(repo, { existingComment: `${MARKER}\nold` });
+  assert.equal(earlier.created.length, 0);
   assert.equal(earlier.updated.length, 1);
   assert.match(earlier.updated[0].body, /No schema or migration changes/);
 });
