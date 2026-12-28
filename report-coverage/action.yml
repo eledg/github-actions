@@ -1,0 +1,84 @@
+name: Report Coverage
+description: >-
+  Add lcov reports together, work out coverage on the lines a PR changed the way SonarQube does, report the gaps in one
+  PR comment and as annotations, and fail below a threshold.
+inputs:
+  reports:
+    description: >-
+      Globs for the lcov files, one per line. Each must match at least one. The paths inside them must be relative to
+      the repo root.
+    required: true
+  sources:
+    description: Globs for the source files to measure, one per line, relative to the repo root. `#` starts a comment line.
+    required: false
+    default: '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'
+  exclude:
+    description: Globs for source files not to measure, one per line. `#` starts a comment line.
+    required: false
+    default: ''
+  threshold:
+    description: The lowest coverage on new code that passes, in percent
+    required: false
+    default: '80'
+  min-lines:
+    description: >-
+      A PR with fewer new lines to cover than this is reported on, but isn't held to the threshold. 0 holds every PR
+      to it.
+    required: false
+    default: '20'
+  comment:
+    description: Comment on the PR. Never on a PR from a fork, whose token can't write.
+    required: false
+    default: 'true'
+  annotate:
+    description: >-
+      Mark uncovered lines in the PR's changed files, through a check run of their own. Needs `checks: write`.
+    required: false
+    default: 'true'
+  check-name:
+    description: Name of the check run that holds the annotations
+    required: false
+    default: Uncovered lines
+  skipped-reason:
+    description: >-
+      Why there is nothing to measure (e.g. the tests failed). When set, the action reads no reports: it updates the
+      same comment to say so, and passes.
+    required: false
+    default: ''
+  github-token:
+    description: Token for the comment and annotations
+    required: false
+    default: ${{ github.token }}
+outputs:
+  new-code-coverage:
+    description: Coverage on new code, in percent. Empty when there are no new lines to cover.
+    value: ${{ steps.report.outputs.new-code-coverage }}
+  overall-coverage:
+    description: Coverage of every measured file, in percent
+    value: ${{ steps.report.outputs.overall-coverage }}
+  comment-id:
+    description: ID of the PR comment, if one was created or updated
+    value: ${{ steps.report.outputs.comment-id }}
+runs:
+  using: composite
+  steps:
+    - name: Report coverage
+      id: report
+      uses: actions/github-script@v9
+      env:
+        REPORTS: ${{ inputs.reports }}
+        SOURCES: ${{ inputs.sources }}
+        EXCLUDE: ${{ inputs.exclude }}
+        THRESHOLD: ${{ inputs.threshold }}
+        MIN_LINES: ${{ inputs.min-lines }}
+        COMMENT: ${{ inputs.comment }}
+        ANNOTATE: ${{ inputs.annotate }}
+        CHECK_NAME: ${{ inputs.check-name }}
+        SKIPPED_REASON: ${{ inputs.skipped-reason }}
+        # This action's folder: inside github-script, GITHUB_ACTION_PATH is github-script's own.
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const run = require(`${process.env.ACTION_PATH}/run.js`);
+          await run({ github, context, core });
