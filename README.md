@@ -64,6 +64,59 @@ Runs `pnpm coverage` and uploads results to Codecov.
 
 ---
 
+### `report-coverage`
+
+Adds lcov reports together, works out coverage on the lines a pull request changed the way [SonarQube does](https://docs.sonarsource.com/sonarqube-cloud/managing-your-projects/metric-definitions) (covered lines and branches, over all lines and branches), and fails below a threshold. The gaps go in one PR comment, the job summary, and annotations in the PR's **Files changed**. It calls no outside service.
+
+```yaml
+coverage:
+  if: github.event_name == 'pull_request'
+  permissions:
+    contents: read
+    pull-requests: write # the comment
+    checks: write # the annotations
+  steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 2
+    # …run the tests here, or download the reports from the jobs that did
+    - uses: eledg/github-actions/report-coverage@v1
+      with:
+        reports: |
+          packages/*/coverage/lcov.info
+          packages/*/coverage-integration/lcov.info
+        sources: packages/**/*.{ts,tsx}
+        exclude: |
+          **/*.test.ts
+          # Generated
+          packages/*/src/generated/**
+```
+
+| Input            | Required | Default                 | Description                                                                                                         |
+| ---------------- | -------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `reports`        | Yes      | —                       | Globs for the lcov files, one per line. Each must match at least one                                                |
+| `sources`        | No       | every JS and TS file    | Globs for the source files to measure, one per line                                                                 |
+| `exclude`        | No       | `''`                    | Globs for source files not to measure, one per line                                                                 |
+| `threshold`      | No       | `80`                    | The lowest coverage on new code that passes, in percent                                                             |
+| `min-lines`      | No       | `20`                    | A PR with fewer new lines to cover isn't held to the threshold. `0` holds every PR to it                            |
+| `comment`        | No       | `true`                  | Comment on the PR. Never on a PR from a fork                                                                        |
+| `annotate`       | No       | `true`                  | Mark uncovered lines in the changed files, through a neutral check run. Needs `checks: write`                       |
+| `check-name`     | No       | `Uncovered lines`       | Name of that check run                                                                                              |
+| `skipped-reason` | No       | `''`                    | Why there is nothing to measure (e.g. the tests failed). When set, it only updates the comment to say so, and passes |
+| `github-token`   | No       | `${{ github.token }}`   | Token for the comment and annotations                                                                               |
+
+| Output              | Description                                                          |
+| ------------------- | -------------------------------------------------------------------- |
+| `new-code-coverage` | Coverage on new code, in percent. Empty with no new lines to cover   |
+| `overall-coverage`  | Coverage of every measured file, in percent                          |
+| `comment-id`        | ID of the created or updated PR comment                              |
+
+- Paths in the reports must be relative to the repo root. With Vitest, that is the lcov reporter's `projectRoot` option.
+- Have the test runner report source files that no test loads (Vitest's `coverage.include`). A changed file that is in no report fails the check, because nothing says whether it's tested.
+- Check out the PR's merge commit, the default on `pull_request`, with `fetch-depth: 2`. That is the code the tests ran on. With any other `ref`, use `fetch-depth: 0`.
+
+---
+
 ### `sonar-scan`
 
 Runs a SonarCloud scan with a `sonar-scanner-cli` downloaded straight from `binaries.sonarsource.com` (bypassing the npm bootstrapper and its sonarcloud.io JRE-provisioning call), and can fail the job on a failed quality gate or on new issues. Run it from the repo root: the scan reads `sonar-project.properties` there, and the issue check takes the project key from it. Needs the coverage reports and `fetch-depth: 0` checkout the scan itself needs.
